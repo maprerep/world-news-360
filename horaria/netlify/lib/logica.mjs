@@ -1,5 +1,6 @@
 import { XMLParser } from 'fast-xml-parser';
 import { createHash } from 'node:crypto';
+import { imagemDoFeed } from './imagens.mjs';
 
 const xml = new XMLParser({ ignoreAttributes: false, trimValues: true, processEntities: true, htmlEntities: true });
 const txt = v => typeof v === 'object' && v ? (v['#text'] ?? '') : (v ?? '');
@@ -22,7 +23,7 @@ export function lerFeed(corpo, fonte, agora = Date.now()) {
     if (!titulo || !/^https?:\/\//.test(link) || !quando) return null;
     if (quando > agora + 6e5) quando = agora;
     const cat = [].concat(x.category ?? []).map(txt).map(limpar).join(' ');
-    return { id: chave(link), titulo, link, quando, fonte: fonte.nome, zona: fonte.zona, texto: curto(limpar(txt(x.description) || txt(x.summary)), 240), tema: tema(titulo, link, cat) };
+    return { id: chave(link), titulo, link, quando, fonte: fonte.nome, zona: fonte.zona, texto: curto(limpar(txt(x.description) || txt(x.summary)), 240), tema: tema(titulo, link, cat), img: imagemDoFeed(x) || undefined };
   }).filter(Boolean).filter(x => agora - x.quando < 36 * 36e5);
 }
 
@@ -38,7 +39,7 @@ export function tema(t, link = '', cat = '') { const s = norm(t + ' ' + link.rep
 
 const VAZIAS = new Set('a o as os um uma de do da dos das em no na nos nas por para com sem sob sobre entre e ou que se ao aos mais menos como quando onde ja nao sim foi ser sao esta este esse essa isto pelo pela pelos pelas apos ate diz dizem afirma ano anos dia dias hoje novo nova vai tem ha seu sua seus suas contra desde mil depois antes ainda pode quer faz'.split(' '));
 export const palavras = t => new Set(norm(t).replace(/[^a-z0-9 ]+/g, ' ').split(' ').filter(w => (w.length > 2 || w === 'ue') && !VAZIAS.has(w)).map(w => w.slice(0, 6)));
-const comuns = (a, b) => { let n = 0; for (const x of a) if (b.has(x)) n++; return n; };
+export const comuns = (a, b) => { let n = 0; for (const x of a) if (b.has(x)) n++; return n; };
 const iguais = (a, b) => { const n = comuns(a, b); return n >= 3 || (n >= 2 && n / (a.size + b.size - n) >= .28); };
 export const opiniao = x => /\/(opiniao|programas|colunas?|cronica|blogues?|podcasts?)\//.test(x.link) || /^(opini[aã]o|editorial|podcast)\b/i.test(x.titulo);
 
@@ -72,7 +73,7 @@ export function novosAvisos(grupos, avisos, agora = Date.now()) {
 const fazAviso = (g, n, agora, ant) => {
   const v = new Map; for (const i of g.itens) if (!v.has(i.fonte)) v.set(i.fonte, i);
   const l = [...v.values()], top = [...l].sort((a, b) => b.texto.length - a.texto.length)[0];
-  return { id: chave(g.id + n), nivel: n, quando: agora, titulo: top.titulo, texto: top.texto, tema: top.tema, substitui: ant?.id, fontes: l.map(({ id, titulo, link, fonte, quando }) => ({ id, titulo, link, fonte, quando })) };
+  return { id: chave(g.id + n), nivel: n, quando: agora, titulo: top.titulo, texto: top.texto, tema: top.tema, substitui: ant?.id, fontes: l.map(({ id, titulo, link, fonte, quando, img }) => ({ id, titulo, link, fonte, quando, img })) };
 };
 
 export function local(fuso, agora = Date.now()) {
@@ -101,7 +102,7 @@ export function avisoPara(p, est, avisos, agora) {
 
 export function edicaoAutomatica(grupos, agora) {
   const r = grupos.filter(g => agora - g.fim < 24 * 36e5).sort((a, b) => b.fontes - a.fontes || b.fim - a.fim), usados = new Set;
-  const not = g => { usados.add(g.id); const a = fazAviso(g, nivel(g), g.fim); return { id: 'r-' + g.id, titulo: a.titulo, texto: a.texto, quando: g.fim, fontes: a.fontes.map(f => ({ veiculo: f.fonte, url: f.link, angulo: f.titulo })) }; };
+  const not = g => { usados.add(g.id); const a = fazAviso(g, nivel(g), g.fim); return { id: 'r-' + g.id, titulo: a.titulo, texto: a.texto, tema: a.tema, quando: g.fim, fontes: a.fontes.map(f => ({ veiculo: f.fonte, url: f.link, angulo: f.titulo, img: f.img })) }; };
   const bl = (titulo, f, n) => ({ titulo, noticias: r.filter(g => !usados.has(g.id) && f(g)).slice(0, n).map(not) });
   const t = x => g => g.itens.some(i => i.tema === x), z = x => g => g.itens[0].zona === x && g.itens[0].tema !== 'Mundo';
   return { automatica: true, data: local('Europe/Lisbon', agora).dia, gerada: new Date(agora).toISOString(), resumo: '', atencao: [], blocos: [bl('Principais notícias', g => g.fontes > 1, 8), bl('Mundo', t('Mundo'), 8), bl('Portugal', g => z('PT')(g) && t('Geral')(g), 5), bl('Brasil', g => z('BR')(g) && t('Geral')(g), 5), bl('Economia', t('Economia'), 5), bl('Ciência e saúde', t('Ciência e saúde'), 4), bl('Tecnologia', t('Tecnologia'), 4), bl('Desporto', t('Desporto'), 4)].filter(b => b.noticias.length) };
@@ -110,5 +111,5 @@ export function edicaoValida(e) { return !!e && /^\d{4}-\d\d-\d\d$/.test(e.data)
 const PUSH = /^(fcm\.googleapis\.com|([a-z0-9-]+\.)*push\.apple\.com|([a-z0-9-]+\.)*push\.services\.mozilla\.com|([a-z0-9-]+\.)*notify\.windows\.com)$/;
 export function subscricaoValida(s) { try { const u = new URL(s.endpoint); return u.protocol === 'https:' && !u.port && PUSH.test(u.hostname) && s.endpoint.length < 1500 && /^[\w-]{80,100}={0,2}$/.test(s.keys.p256dh) && /^[\w-]{20,30}={0,2}$/.test(s.keys.auth); } catch { return false; } }
 // Formato aceite pelo iPhone (Declarative Web Push) e pelo sw.js no Android.
-export const mensagem = (site, { titulo, texto, caminho, tag, urgente }) => JSON.stringify({ web_push: 8030, notification: { title: titulo, body: texto, navigate: site + '/' + caminho, lang: 'pt', dir: 'ltr', silent: false, tag, icon: site + '/icone-192.png', badge: site + '/emblema.png', requireInteraction: !!urgente, data: { urgente: !!urgente } } });
+export const mensagem = (site, { titulo, texto, caminho, tag, urgente, imagem }) => JSON.stringify({ web_push: 8030, notification: { title: titulo, body: texto, navigate: site + '/' + caminho, lang: 'pt', dir: 'ltr', silent: false, tag, icon: site + '/icone-192.png', badge: site + '/emblema.png', requireInteraction: !!urgente, data: { urgente: !!urgente, imagem } } });
 export const FRASE = 'O mundo já está atualizado. Confira as notícias mais importantes de hoje.';
