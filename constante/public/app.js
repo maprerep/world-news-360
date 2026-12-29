@@ -3,6 +3,7 @@ const $ = s => document.querySelector(s), arr = x => Array.isArray(x) ? x : [];
 const e = x => String(x ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const url = u => /^https?:\/\//.test(u || '') ? e(u) : '#jornal';
 const LS = { get(k, d) { try { return JSON.parse(localStorage.getItem('wn-' + k)) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem('wn-' + k, JSON.stringify(v)); } catch { } } };
+const HORARIA = window.WN_MODO === 'horaria'; // versão com uma atualização por hora
 const DIARIA = window.WN_MODO === 'diaria'; // versão com uma atualização por dia
 if (DIARIA) { document.getElementById('nav-avisos').remove(); document.querySelector('nav').style.gridTemplateColumns = 'repeat(3,1fr)'; }
 const NIV = { 3: 'Muito importante', 2: 'Importante', 1: 'A acompanhar' };
@@ -47,7 +48,7 @@ V.avisos = () => DIARIA ? V.jornal() : D ? topo('Avisos', 'Notícias confirmadas
 V.ajustes = () => topo('Ajustes', ativo() ? 'Os avisos estão ligados neste telemóvel.' : 'Os avisos ainda não estão ligados.') + `<div class="w">${convite()}
   <label>O seu nome<input class="in" id="nome" maxlength="30" autocomplete="given-name" value="${e(P.nome)}"></label>
   <h2 style="margin-top:28px">Jornal da manhã</h2><label><input type="checkbox" id="manha" style="width:24px;height:24px;vertical-align:middle;margin-right:8px" ${P.manha ? 'checked' : ''}>Receber “Bom dia!” com as notícias</label>
-  <div class="dois"><label>Hora<input class="in" type="time" step="${DIARIA ? 1800 : 900}" id="hora" value="${e(P.hora)}"></label><label>Fuso horário<select class="in" id="fuso"><option value="auto" ${P.auto ? 'selected' : ''}>Igual ao telemóvel</option>${FUSOS.map(([k, t]) => `<option value="${k}" ${!P.auto && k === P.fuso ? 'selected' : ''}>${t}</option>`).join('')}</select></label></div><p class="mut">${DIARIA ? 'Pode chegar até 30 minutos depois da hora escolhida. As notícias são recolhidas uma vez por dia, de manhã.' : 'Pode chegar até 15 minutos depois da hora escolhida.'}</p>
+  <div class="dois"><label>Hora<input class="in" type="time" step="${HORARIA ? 3600 : DIARIA ? 1800 : 900}" id="hora" value="${e(P.hora)}"></label><label>Fuso horário<select class="in" id="fuso"><option value="auto" ${P.auto ? 'selected' : ''}>Igual ao telemóvel</option>${FUSOS.map(([k, t]) => `<option value="${k}" ${!P.auto && k === P.fuso ? 'selected' : ''}>${t}</option>`).join('')}</select></label></div><p class="mut">${DIARIA ? 'Pode chegar até 30 minutos depois da hora escolhida. As notícias são recolhidas uma vez por dia, de manhã.' : HORARIA ? 'Escolha uma hora certa, como 07:00. As notícias são atualizadas de hora a hora.' : 'Pode chegar até 15 minutos depois da hora escolhida.'}</p>
   ${DIARIA ? '' : `<h2 style="margin-top:28px">Avisos importantes</h2><label>Quando avisar<select class="in" id="avisos">${[[3, 'Só o que é muito importante'], [2, 'Notícias importantes'], [1, 'Mais avisos'], [0, 'Nunca']].map(([k, t]) => `<option value="${k}" ${k === P.avisos ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
   <div class="dois"><label>Silêncio das<input class="in" type="time" id="silencioDe" value="${e(P.silencioDe)}"></label><label>até às<input class="in" type="time" id="silencioAte" value="${e(P.silencioAte)}"></label></div><p class="mut">Nesse período não chega nenhum aviso de notícia. Horas iguais desligam o silêncio.</p>`}
   ${ativo() ? '<div class="row"><button class="bt p" data-a="teste">Enviar aviso de teste</button><button class="bt" data-a="desligar">Desligar avisos</button></div>' : ''}
@@ -111,7 +112,7 @@ document.addEventListener('click', async ev => {
 document.addEventListener('change', ev => { const t = ev.target; if (!t.id || !(t.id in P)) return; if (t.type === 'time' && !t.value) return; if (t.id === 'fuso') { P.auto = t.value === 'auto'; if (P.auto) { seguirFuso(); return guardar({}); } } guardar({ [t.id]: t.type === 'checkbox' ? t.checked : t.id === 'avisos' ? +t.value : t.value.trim() }); });
 addEventListener('beforeinstallprompt', ev => { ev.preventDefault(); instalar = ev; draw(); });
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') carregar(); });
-if (!DIARIA) setInterval(() => { if (document.visibilityState === 'visible') carregar(); }, 3 * 6e4);
+if (!DIARIA) setInterval(() => { if (document.visibilityState === 'visible') carregar(); }, (HORARIA ? 10 : 3) * 6e4);
 draw(); carregar();
 if ('serviceWorker' in navigator) {
   navigator.serviceWorker.addEventListener('message', ev => { if (ev.data?.tipo === 'aviso') carregar(); if (ev.data?.tipo === 'ir' && /^#[\w-]*$/.test(ev.data.hash)) { location.hash = ev.data.hash; carregar(); } });

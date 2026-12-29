@@ -55,3 +55,12 @@ test('versão diária: uma recolha por manhã, sem avisos de notícias', async (
   for (let m = 0; m < 24 * 60; m += 30) await cicloDiario({ ...o, agora: D0 + 864e5 + m * 6e4 });
   A.equal(env.length, 4); A.equal(pedidos, 2 * (FONTES.length + 1));
 });
+
+test('ritmo de hora a hora: o aviso chega na recolha seguinte, uma só vez', async () => {
+  const s = mem(), env = []; const o = { s, enviar: async (x, c) => env.push(JSON.parse(c).notification.tag), site: 'https://w.app' }, H = 36e5;
+  await ciclo({ ...o, buscar: net({ 'Público': [['Notícia calma sobre jardins de Lisboa', -30]] }), agora: T0 });
+  await s.setJSON('sub/a', { sub: sub('mar'), prefs: S(0, 0, { fuso: 'Europe/Lisbon' }) });
+  const N = { 'RTP Notícias': [['Sismo de magnitude 7,4 abala o Chile', 2]], 'Público': [['Chile atingido por sismo de magnitude 7,4', 20]], 'Observador': [['Sismo de magnitude 7,4 no Chile gera alerta', 50]] };
+  for (let h = 1; h <= 23; h++) await ciclo({ ...o, buscar: net(N), agora: T0 + h * H });
+  A.equal(env.filter(t => t !== 'manha').length, 1); A.equal(env.filter(t => t === 'manha').length, 1);
+});

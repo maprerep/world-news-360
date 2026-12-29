@@ -1,0 +1,1 @@
+{"name":"world-news-360-horaria","private":true,"type":"module","scripts":{"test":"node --test"},"engines":{"node":">=20"},"dependencies":{"@netlify/blobs":"^11.1.15","fast-xml-parser":"^5.12.2","web-push":"^4.0.0"}}
