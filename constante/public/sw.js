@@ -1,4 +1,4 @@
-const V = 'wn360-1', BASE = ['/', '/app.js', '/modo.js', '/manifest.webmanifest', '/icone-192.png'];
+const V = 'wn360-2', BASE = ['/', '/app.js', '/modo.js', '/manifest.webmanifest', '/icone-192.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(V).then(c => c.addAll(BASE)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(k => Promise.all(k.filter(x => x !== V).map(x => caches.delete(x)))).then(() => self.clients.claim())); });
 self.addEventListener('fetch', e => {
@@ -11,7 +11,7 @@ self.addEventListener('push', e => {
   let n = {}; try { n = e.data.json().notification || {}; } catch { }
   const urgente = !!n.data?.urgente;
   e.waitUntil(Promise.all([
-    self.registration.showNotification(n.title || 'World News 360', { body: n.body || 'Há notícias novas.', icon: '/icone-192.png', badge: '/emblema.png', lang: 'pt', tag: n.tag || 'noticia', renotify: true, silent: false, requireInteraction: urgente, vibrate: urgente ? [300, 120, 300, 120, 500] : [200], data: { ir: n.navigate || '/' } }),
+    self.registration.showNotification(n.title || 'World News 360', { body: n.body || 'Há notícias novas.', icon: '/icone-192.png', badge: '/emblema.png', lang: 'pt', tag: n.tag || 'noticia', renotify: true, silent: false, requireInteraction: urgente, image: n.data?.imagem, vibrate: urgente ? [300, 120, 300, 120, 500] : [200], data: { ir: n.navigate || '/' } }),
     urgente && self.clients.matchAll({ type: 'window' }).then(c => c.forEach(x => x.postMessage({ tipo: 'aviso' }))),
   ]));
 });

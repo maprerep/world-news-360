@@ -7,9 +7,10 @@ const { edicao: e, noticias: N } = JSON.parse(fs.readFileSync(process.argv[2], '
 const o = {
   data: e.data, gerada: e.gerada, resumo: e.resumo,
   atencao: (e.atencao || []).map(({ quando, texto }) => ({ quando, texto })),
+  indicadores: (e.indicadores || []).map(({ nome, valor, nota }) => ({ nome, valor, nota })),
   blocos: e.blocos.map(b => ({ titulo: b.titulo, noticias: b.noticias.map(id => {
     const n = N[id]; if (!n) throw new Error('falta a notícia ' + id);
-    return { id: id.slice(11), titulo: n.titulo, texto: n.oQue, porque: n.porque, analise: n.analise, sabemos: n.sabemos, naoSabemos: n.naoSabemos, fontes: n.fontes };
+    return { id: id.slice(11), titulo: n.titulo, tema: n.categoria, texto: n.oQue, porque: n.porque, analise: n.analise, sabemos: n.sabemos, naoSabemos: n.naoSabemos, fontes: n.fontes };
   }) })),
 };
 if (!edicaoValida(o) || Number.isNaN(Date.parse(o.gerada))) throw new Error('edição inválida');

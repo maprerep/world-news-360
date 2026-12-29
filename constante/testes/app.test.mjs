@@ -4,7 +4,7 @@ import * as L from '../netlify/lib/logica.mjs'; import { ciclo, publico } from '
 const T0 = Date.parse('2026-12-29T15:00:00Z');
 const mem = () => { const m = new Map; return { m, get: async k => m.has(k) ? JSON.parse(m.get(k)) : null, setJSON: async (k, v, o) => { if (!(o?.onlyIfNew && m.has(k))) m.set(k, JSON.stringify(v)); }, delete: async k => m.delete(k), list: async ({ prefix }) => ({ blobs: [...m.keys()].filter(k => k.startsWith(prefix)).map(key => ({ key })) }) }; };
 const feed = l => `<?xml version="1.0"?><rss><channel>${l.map(([t, min, u = '/mundo/'], i) => `<item><title><![CDATA[${t}]]></title><link>https://x.pt${u}${encodeURIComponent(t)}</link><description>&lt;p&gt;Texto &amp;amp; resumo de ${i}&lt;/p&gt;</description><pubDate>${new Date(T0 + min * 6e4).toUTCString()}</pubDate></item>`).join('')}</channel></rss>`;
-const net = o => async u => { const f = FONTES.find(f => f.url === u); if (!f) return { ok: false }; const x = o[f.nome]; if (x === 'erro') throw new Error('falhou'); return { ok: true, text: async () => feed(x || []) }; };
+const net = o => async u => { const f = FONTES.find(f => f.url === u); if (!f) return { ok: false, json: async () => null }; const x = o[f.nome]; if (x === 'erro') throw new Error('falhou'); return { ok: true, text: async () => feed(x || []) }; };
 const ec = () => { const e = crypto.createECDH('prime256v1'); e.generateKeys(); return { p256dh: e.getPublicKey('base64url'), auth: crypto.randomBytes(16).toString('base64url') }; };
 const sub = n => ({ endpoint: 'https://fcm.googleapis.com/fcm/send/' + n, keys: ec() });
 const S = (min, h, o = {}) => ({ hora: '07:00', fuso: 'America/Recife', avisos: 2, silencioDe: '22:00', silencioAte: '07:00', ...o });
@@ -45,15 +45,15 @@ test('o envio cifrado é aceite pela biblioteca', () => { const k = webpush.gene
 
 import { cicloDiario } from '../netlify/lib/ciclo.mjs';
 test('versão diária: uma recolha por manhã, sem avisos de notícias', async () => {
-  const s = mem(), env = []; let pedidos = 0; const n = net({ 'RTP Notícias': [['Sismo de magnitude 7,4 abala o Chile', 5]], 'Público': [['Chile atingido por sismo de magnitude 7,4', 8]], 'Observador': [['Sismo de magnitude 7,4 no Chile gera alerta', 9]] });
-  let cair = false; const buscar = async u => { pedidos++; if (cair) throw new Error('rede'); return n(u); };
+  const s = mem(), env = []; let pedidos = 0, paginas = 0; const n = net({ 'RTP Notícias': [['Sismo de magnitude 7,4 abala o Chile', 5]], 'Público': [['Chile atingido por sismo de magnitude 7,4', 8]], 'Observador': [['Sismo de magnitude 7,4 no Chile gera alerta', 9]] });
+  let cair = false; const buscar = async u => { pedidos++; if (/x\.pt/.test(u)) paginas++; if (cair) throw new Error('rede'); return n(u); };
   const o = { s, enviar: async (x, c) => env.push([x.endpoint.slice(-3), JSON.parse(c).notification.tag]), site: 'https://w.app', buscar };
   await s.setJSON('sub/a', { sub: sub('viv'), prefs: S(0, 0, { fuso: 'Europe/Lisbon' }) }); await s.setJSON('sub/b', { sub: sub('mar'), prefs: S(0, 0, { fuso: 'America/Recife' }) });
-  const D0 = Date.parse('2026-12-30T00:00:00Z'); cair = true; const f = await cicloDiario({ ...o, agora: D0 + 7 * 36e5 }); A.ok(f.erro); A.equal(env.length, 0); cair = false; pedidos = 0;
+  const D0 = Date.parse('2026-12-30T00:00:00Z'); cair = true; const f = await cicloDiario({ ...o, agora: D0 + 7 * 36e5 }); A.ok(f.erro); A.equal(env.length, 0); cair = false; pedidos = paginas = 0;
   for (let m = 450; m < 24 * 60; m += 30) await cicloDiario({ ...o, agora: D0 + m * 6e4 });
-  A.deepEqual(env, [['viv', 'manha'], ['mar', 'manha']]); A.equal(pedidos, FONTES.length + 1);
+  A.deepEqual(env, [['viv', 'manha'], ['mar', 'manha']]); A.equal(pedidos - paginas, FONTES.length + 1);
   for (let m = 0; m < 24 * 60; m += 30) await cicloDiario({ ...o, agora: D0 + 864e5 + m * 6e4 });
-  A.equal(env.length, 4); A.equal(pedidos, 2 * (FONTES.length + 1));
+  A.equal(env.length, 4); A.equal(pedidos - paginas, 2 * (FONTES.length + 1));
 });
 
 test('ritmo de hora a hora: o aviso chega na recolha seguinte, uma só vez', async () => {
@@ -63,4 +63,20 @@ test('ritmo de hora a hora: o aviso chega na recolha seguinte, uma só vez', asy
   const N = { 'RTP Notícias': [['Sismo de magnitude 7,4 abala o Chile', 2]], 'Público': [['Chile atingido por sismo de magnitude 7,4', 20]], 'Observador': [['Sismo de magnitude 7,4 no Chile gera alerta', 50]] };
   for (let h = 1; h <= 23; h++) await ciclo({ ...o, buscar: net(N), agora: T0 + h * H });
   A.equal(env.filter(t => t !== 'manha').length, 1); A.equal(env.filter(t => t === 'manha').length, 1);
+});
+
+import * as I from '../netlify/lib/imagens.mjs';
+test('fotografias: do feed, da página e sem genéricas', async () => {
+  const x = L.lerFeed(`<rss><channel><item><title>Um título qualquer aqui</title><link>https://a.pt/x</link><pubDate>${new Date(T0).toUTCString()}</pubDate><media:content url="http://a.pt/f.jpg?w=1&amp;h=2" medium="image"/></item></channel></rss>`, FONTES[0], T0);
+  A.equal(x[0].img, 'https://a.pt/f.jpg?w=1&h=2');
+  A.equal(I.imagemDaPagina('<meta content="/foto.jpg" property="og:image">', 'https://b.pt/a'), 'https://b.pt/foto.jpg'); A.equal(I.imagemDaPagina('<meta property="og:image" content="https://b.pt/logo.png">', 'https://b.pt/a'), null);
+  A.ok(!I.eArtigo('https://www.aljazeera.com/asia/')); A.ok(!I.eArtigo('https://127.0.0.1/um-artigo-com-nome-comprido-aqui')); A.ok(I.eArtigo('https://b.pt/2026/um-artigo-com-nome-comprido-aqui'));
+  const c = {}; const n = await I.procurar(['https://b.pt/um-artigo-com-nome-comprido-aqui'], c, { buscar: async () => ({ ok: true, text: async () => '<meta property="og:image" content="https://b.pt/f.jpg">' }) }); A.equal(n, 0); A.deepEqual(Object.values(c), ['https://b.pt/f.jpg']);
+});
+
+test('a imagem de um artigo partilhado vai só para a notícia certa', () => {
+  const f = (url, veiculo = 'X') => ({ veiculo, url, angulo: '' }), u1 = 'https://c.br/desemprego-brasil-pnad-ibge-dezembro', u2 = 'https://d.com/girl-killed-and-other-mideast-news-today', u3 = 'https://e.com/girl-killed-and-other-mideast-news-today';
+  const n = (id, titulo, ...fontes) => ({ id, titulo, fontes });
+  const est = { atualizado: T0, itens: [], avisos: [], fontes: {}, imgs: { [u1]: 'https://i/1.jpg', [u2]: 'https://i/2.jpg', [u3]: 'https://i/3.jpg' }, edicao: { data: '2026-12-29', gerada: new Date(T0).toISOString(), blocos: [{ titulo: 'B', noticias: [n('a', 'Desemprego no Brasil cai para 5%', f(u1)), n('b', 'Lula condena ataque', f(u1)), n('c', 'Ataque no Iémen', f(u2)), n('d', 'Menina morta em Gaza', f(u3))] }] } };
+  A.deepEqual(publico(est, T0).edicao.blocos[0].noticias.map(x => x.imagens.length), [1, 0, 0, 0]);
 });

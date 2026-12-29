@@ -24,8 +24,14 @@ const ativo = () => !!sub && suporta && Notification.permission === 'granted';
 function toast(t) { const x = $('#toast'); x.textContent = t; x.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => x.hidden = true, 4500); }
 
 const topo = (h, p) => `<div class="top"><div class="w"><h1>${h}</h1>${p ? `<p>${p}</p>` : ''}</div></div>`;
-const noticia = n => `<li><a href="#n-${e(n.id)}"><b>${e(n.titulo)}</b>${e(n.texto)}<br><span class="mut">${arr(n.fontes).slice(0, 3).map(f => e(f.veiculo)).join(', ')}${arr(n.fontes).length > 3 ? ' e outras' : ''}</span></a></li>`;
-const aviso = a => `<li><a href="#aviso-${e(a.id)}"><span class="nv n${+a.nivel}">${NIV[a.nivel] || ''}</span> <span class="mut">${quando(a.quando)}</span><b style="margin-top:7px">${e(a.titulo)}</b><span class="mut">${arr(a.fontes).map(f => e(f.fonte)).join(', ')}</span></a></li>`;
+// Fotografia da fonte por cima de um fundo desenhado: se a imagem falhar, fica o fundo.
+const MUNDI = '<svg viewBox="0 0 200 120" aria-hidden="true"><g fill="none" stroke="currentColor"><circle cx="150" cy="60" r="62"/><ellipse cx="150" cy="60" rx="26" ry="62"/><path d="M88 60h124M96 30h108M96 90h108"/></g></svg>';
+const foto = (n, i = 0, cred) => { const m = arr(n.imagens)[i]; return `<div class="ft" data-r="${e(JSON.stringify(arr(n.imagens).slice(i + 1).map(x => [x.src, x.fonte])))}">${MUNDI}<span>${e(n.tema || 'Mundo')}</span>${m ? `<img src="${url(m.src)}" alt="" referrerpolicy="no-referrer" loading="${cred ? 'eager' : 'lazy'}" decoding="async">${cred ? `<small>Imagem: ${e(m.fonte)}</small>` : ''}` : ''}</div>`; };
+const link = n => `#${n.nivel ? 'aviso' : 'n'}-${e(n.id)}`;
+const quem = n => { const f = arr(n.fontes).map(f => f.veiculo || f.fonte); return e(f.slice(0, 2).join(', ')) + (f.length > 2 ? ` e mais ${f.length - 2}` : ''); };
+const linha = n => `<li><a href="${link(n)}">${foto(n)}<div>${n.nivel ? `<span class="nv n${+n.nivel}">${NIV[n.nivel]}</span>` : ''}<b>${e(n.titulo)}</b><span class="mut">${quem(n)}${n.nivel ? `, ${quando(n.quando)}` : ''}</span></div></a></li>`;
+const grande = n => `<a class="gr" href="${link(n)}">${foto(n)}<b>${e(n.titulo)}</b><p>${e(n.texto)}</p><span class="mut">${quem(n)}</span></a>`;
+const aviso = linha;
 const V = {};
 const convite = () => ativo() ? '' : `<div class="cx"><h2>${DIARIA ? 'Receba o jornal da manhã' : 'Receba os avisos'}</h2>${passos()}</div>`;
 function passos() {
@@ -35,16 +41,26 @@ function passos() {
   return `<p>${DIARIA ? 'Um aviso com som por dia, “Bom dia!”, à hora que escolher.' : 'Aviso com som quando houver uma notícia importante, e “Bom dia!” à hora que escolher.'}</p><div class="row">${instalar ? '<button class="bt" data-a="instalar">Instalar a app</button>' : ''}<button class="bt r" data-a="ativar" ${ocupado ? 'disabled' : ''}>${ocupado ? 'A ativar…' : 'Ativar avisos'}</button></div>`;
 }
 const espera = () => topo('World News 360', erro ? 'Sem ligação às notícias.' : 'A abrir as notícias…') + (erro ? '<div class="w"><div class="row"><button class="bt p" data-a="atualizar">Tentar outra vez</button></div></div>' : '');
+const todas = () => { const ja = new Set; return arr(D.edicao.blocos).flatMap(b => arr(b.noticias).filter(n => !ja.has(n.id) && ja.add(n.id)).map(n => ({ ...n, bloco: b.titulo }))); };
+const ancora = s => 's-' + s.normalize('NFD').replace(/[^a-zA-Z0-9]+/g, '').toLowerCase();
 V.jornal = () => {
-  if (!D) return espera(); const j = D.edicao, h = new Date().getHours(), s = h < 12 ? 'Bom dia' : h < 19 ? 'Boa tarde' : 'Boa noite', a = arr(D.avisos).find(a => a.nivel >= 2 && Date.now() - a.quando < 6 * 36e5);
-  return topo(`${s}${P.nome ? ', ' + e(P.nome) : ''}`, `Notícias de ${dia(j.data)}. Atualizado ${quando(D.atualizado)}.`) + `<div class="w">${erro ? '<p class="cx">Sem internet: está a ver a última cópia guardada.</p>' : ''}${a ? `<section class="sec"><h2>Importante agora</h2><ul class="li">${aviso(a)}</ul></section>` : ''}${convite()}
-  ${j.resumo ? `<section class="sec"><h2>O mundo em 24 horas</h2><p>${e(j.resumo)}</p></section>` : ''}<div class="row"><button class="bt" data-a="ouvir">${falando() ? 'Parar leitura' : 'Ouvir o jornal'}</button></div>
-  ${arr(j.blocos).map(b => `<section class="sec"><h2>${e(b.titulo)}</h2><ul class="li">${arr(b.noticias).map(noticia).join('')}</ul></section>`).join('')}
-  ${arr(j.atencao).length ? `<section class="sec"><h2>Nas próximas horas</h2>${j.atencao.map(x => `<p><b>${e(x.quando)}</b><br>${e(x.texto)}</p>`).join('')}</section>` : ''}
-  <p class="mut" style="margin-top:26px">${j.automatica ? 'Edição montada automaticamente com títulos e excertos das fontes.' : 'Resumos feitos por IA a partir das fontes indicadas. Podem conter erros.'} Leia sempre o artigo original.</p></div>`;
+  if (!D) return espera(); const j = D.edicao, h = new Date().getHours(), s = h < 12 ? 'Bom dia' : h < 19 ? 'Boa tarde' : 'Boa noite', a = arr(D.avisos).filter(a => a.nivel >= 2 && Date.now() - a.quando < 6 * 36e5).slice(0, 2);
+  const T = todas(), cab = [...a, ...T.filter(n => arr(n.imagens).length), ...T].filter((n, i, l) => l.findIndex(x => x.id === n.id) === i).slice(0, 5), ja = new Set(cab.map(n => n.id));
+  const bl = arr(j.blocos).map(b => ({ t: b.titulo, l: arr(b.noticias).filter(n => !ja.has(n.id) && ja.add(n.id)) })).filter(b => b.l.length), fita = arr(D.ultimas).slice(0, 14);
+  return `<header class="est"><div class="w"><div class="marca"><i>WN</i><div><b>World News 360</b><span>${s}${P.nome ? ', ' + e(P.nome) : ''}</span></div></div><div class="rel"><b id="rel">${relogio()}</b><span>${dia(j.data).replace('-feira', '')}</span></div></div></header>
+  <section class="palco" aria-label="Manchetes"><div class="car" id="car" tabindex="0">${cab.map((n, i) => `<a class="mc" href="${link(n)}">${foto(n, 0, 1)}<div class="gc"><em class="${n.nivel ? 'u' : ''}">${n.nivel ? 'Última hora' : e(n.tema || n.bloco)}</em><h2>${e(n.titulo)}</h2><p>${quem(n)}</p></div></a>`).join('')}</div><div class="pt">${cab.map((n, i) => `<button data-a="slide" data-i="${i}" aria-label="Manchete ${i + 1}" ${i ? '' : 'class="on"'}></button>`).join('')}</div></section>
+  <div class="fita"><strong>Últimas</strong><div><p style="animation-duration:${Math.max(40, fita.length * 8)}s">${[0, 1].map(k => `<span ${k ? 'aria-hidden="true"' : ''}>${fita.map(i => `<a href="${url(i.link)}" target="_blank" rel="noopener" ${k ? 'tabindex="-1"' : ''}>${e(i.titulo)}</a>`).join('')}</span>`).join('')}</p></div></div>
+  <div class="w">${erro ? '<p class="cx">Sem internet: está a ver a última cópia guardada.</p>' : ''}
+  <button class="play" data-a="tv"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v16l13-8z" fill="currentColor"/></svg><span><b>Ver o telejornal</b>${Math.min(T.length, 20)} notícias com imagem e voz</span></button>
+  ${arr(j.indicadores).length ? `<div class="merc">${j.indicadores.map(i => `<div><span>${e(i.nome)}</span><b>${e(i.valor)}</b><small>${e(i.nota)}</small></div>`).join('')}</div>` : ''}
+  ${j.resumo ? `<section class="sec"><h2>O mundo em 24 horas</h2><p class="lead">${e(j.resumo)}</p></section>` : ''}${convite()}
+  <div class="chips">${bl.map(b => `<button data-a="ir" data-i="${ancora(b.t)}">${e(b.t)}</button>`).join('')}</div>
+  ${bl.map(b => `<section class="sec" id="${ancora(b.t)}"><h2>${e(b.t)}</h2><div class="bl">${grande(b.l[0])}${b.l.length > 1 ? `<ul class="li">${b.l.slice(1).map(linha).join('')}</ul>` : ''}</div></section>`).join('')}
+  ${arr(j.atencao).length ? `<section class="sec"><h2>Nas próximas horas</h2><div class="ag">${j.atencao.map(x => `<div><b>${e(x.quando)}</b>${e(x.texto)}</div>`).join('')}</div></section>` : ''}
+  <p class="mut" style="margin-top:26px">Atualizado ${quando(D.atualizado)}. ${j.automatica ? 'Edição montada automaticamente com títulos e excertos das fontes.' : 'Resumos feitos por IA a partir das fontes indicadas. Podem conter erros.'} As imagens pertencem aos meios indicados e podem ser de arquivo.</p></div>`;
 };
-V.ultimas = () => D ? topo(DIARIA ? 'Todas as notícias' : 'Últimas', DIARIA ? `Recolhidas ${quando(D.atualizado)}. A próxima recolha é amanhã de manhã.` : `Atualizado ${quando(D.atualizado)}.`) + `<div class="w">${DIARIA ? '' : '<div class="row"><button class="bt" data-a="atualizar">Atualizar</button></div>'}<ul class="li">${arr(D.ultimas).map(i => `<li><a href="${url(i.link)}" target="_blank" rel="noopener"><b>${e(i.titulo)}</b><span class="mut">${e(i.fonte)}, ${quando(i.quando)}</span></a></li>`).join('')}</ul></div>` : espera();
-V.avisos = () => DIARIA ? V.jornal() : D ? topo('Avisos', 'Notícias confirmadas por mais do que uma fonte.') + `<div class="w">${convite()}${arr(D.avisos).length ? `<ul class="li">${D.avisos.map(aviso).join('')}</ul>` : '<p style="margin-top:24px">Ainda não houve avisos. Quando várias fontes noticiarem o mesmo acontecimento, aparece aqui.</p>'}</div>` : espera();
+V.ultimas = () => D ? topo(DIARIA ? 'Todas as notícias' : 'Últimas', DIARIA ? `Recolhidas ${quando(D.atualizado)}. A próxima recolha é amanhã de manhã.` : `Atualizado ${quando(D.atualizado)}.`) + `<div class="w">${DIARIA ? '' : '<div class="row"><button class="bt" data-a="atualizar">Atualizar</button></div>'}<ul class="li duas">${arr(D.ultimas).map(i => `<li><a href="${url(i.link)}" target="_blank" rel="noopener">${foto({ tema: i.tema, imagens: i.img ? [{ src: i.img }] : [] })}<div><b>${e(i.titulo)}</b><span class="mut">${e(i.fonte)}, ${quando(i.quando)}</span></div></a></li>`).join('')}</ul></div>` : espera();
+V.avisos = () => DIARIA ? V.jornal() : D ? topo('Avisos', 'Notícias confirmadas por mais do que uma fonte.') + `<div class="w">${convite()}${arr(D.avisos).length ? `<ul class="li duas">${D.avisos.map(aviso).join('')}</ul>` : '<p style="margin-top:24px">Ainda não houve avisos. Quando várias fontes noticiarem o mesmo acontecimento, aparece aqui.</p>'}</div>` : espera();
 V.ajustes = () => topo('Ajustes', ativo() ? 'Os avisos estão ligados neste telemóvel.' : 'Os avisos ainda não estão ligados.') + `<div class="w">${convite()}
   <label>O seu nome<input class="in" id="nome" maxlength="30" autocomplete="given-name" value="${e(P.nome)}"></label>
   <h2 style="margin-top:28px">Jornal da manhã</h2><label><input type="checkbox" id="manha" style="width:24px;height:24px;vertical-align:middle;margin-right:8px" ${P.manha ? 'checked' : ''}>Receber “Bom dia!” com as notícias</label>
@@ -54,35 +70,39 @@ V.ajustes = () => topo('Ajustes', ativo() ? 'Os avisos estão ligados neste tele
   ${ativo() ? '<div class="row"><button class="bt p" data-a="teste">Enviar aviso de teste</button><button class="bt" data-a="desligar">Desligar avisos</button></div>' : ''}
   <h2 style="margin-top:28px">Fontes</h2>${D ? Object.entries(D.fontes || {}).map(([k, f]) => `<p style="margin:6px 0">${e(k)}: ${f.ok ? 'a funcionar' : '<b>sem resposta</b>'}</p>`).join('') : ''}</div>`;
 function artigo(n, tag) {
-  const f = arr(n.fontes).map(f => ({ v: f.veiculo || f.fonte, u: f.url || f.link, a: f.angulo || f.titulo }));
-  return `<div class="top"><div class="w">${tag || ''}<h1 style="margin-top:10px">${e(n.titulo)}</h1></div></div><div class="w"><p style="font-size:20px;margin-top:22px">${e(n.texto)}</p>${f[0] ? `<div class="row"><a class="bt p" href="${url(f[0].u)}" target="_blank" rel="noopener">Ler em ${e(f[0].v)}</a>${navigator.share ? `<button class="bt" data-a="partilhar" data-t="${e(n.titulo)}" data-u="${url(f[0].u)}">Partilhar</button>` : ''}</div>` : ''}
+  const f = arr(n.fontes).map(f => ({ v: f.veiculo || f.fonte, u: f.url || f.link, a: f.angulo || f.titulo })), im = arr(n.imagens), rel = todas().filter(x => x.id !== n.id && x.tema === n.tema).slice(0, 4);
+  return `<article><div class="capa">${foto(n, 0, 1)}<div class="gc"><em class="${tag ? 'u' : ''}">${e(tag ? NIV[n.nivel] : n.tema || 'Notícia')}</em><h1>${e(n.titulo)}</h1></div><a class="volta" href="#${tag ? 'avisos' : 'jornal'}" aria-label="Voltar">‹</a></div>
+  <div class="w tx">${tag ? `<p class="mut" style="margin:18px 0 0">${quando(n.quando)}</p>` : ''}<p class="lead" style="margin-top:20px">${e(n.texto)}</p>${f[0] ? `<div class="row"><a class="bt p" href="${url(f[0].u)}" target="_blank" rel="noopener">Ler em ${e(f[0].v)}</a>${navigator.share ? `<button class="bt" data-a="partilhar" data-t="${e(n.titulo)}" data-u="${url(f[0].u)}">Partilhar</button>` : ''}</div>` : ''}
+  ${im.length > 1 ? `<section class="sec"><h2>Imagens das fontes</h2><div class="gal">${im.map((m, i) => `<a href="${url(m.link)}" target="_blank" rel="noopener">${foto(n, i)}<span>${e(m.fonte)}</span></a>`).join('')}</div></section>` : ''}
   ${n.porque ? `<section class="sec"><h2>Porque é importante</h2><p>${e(n.porque)}</p></section>` : ''}${n.analise ? `<div class="cx"><h2>O que pode acontecer</h2><p class="mut">Análise, não é facto.</p><p style="margin:0">${e(n.analise)}</p></div>` : ''}
   ${arr(n.sabemos).length ? `<section class="sec"><h2>O que já sabemos</h2><ul>${n.sabemos.map(x => `<li>${e(x)}</li>`).join('')}</ul></section>` : ''}${arr(n.naoSabemos).length ? `<section class="sec"><h2>O que falta confirmar</h2><ul>${n.naoSabemos.map(x => `<li>${e(x)}</li>`).join('')}</ul></section>` : ''}
-  <section class="sec"><h2>O que diz cada fonte</h2><ul class="li">${f.map(x => `<li><a href="${url(x.u)}" target="_blank" rel="noopener"><span class="mut">${e(x.v)}</span><br>${e(x.a)}</a></li>`).join('')}</ul></section></div>`;
+  <section class="sec"><h2>O que diz cada fonte</h2>${f.map(x => `<a class="fo" href="${url(x.u)}" target="_blank" rel="noopener"><b>${e(x.v)}</b>${e(x.a)}</a>`).join('')}</section>
+  ${rel.length ? `<section class="sec"><h2>Mais em ${e(n.tema)}</h2><ul class="li">${rel.map(linha).join('')}</ul></section>` : ''}${im.length ? '<p class="mut" style="margin-top:24px">As imagens pertencem aos meios indicados e podem ser de arquivo.</p>' : ''}</div></article>`;
 }
 function rota() { const h = location.hash.slice(1); if (h.startsWith('aviso-')) return ['aviso', h.slice(6)]; if (h.startsWith('n-')) return ['n', h.slice(2)]; return [V[h] ? h : 'jornal']; }
-let ant = '';
+let ant = '', assin = '';
+const assinatura = () => D ? [D.atualizado, D.edicao.gerada, arr(D.avisos)[0]?.id, erro, JSON.stringify(D.edicao.blocos).length].join() : String(erro);
 function draw() {
   const [r, id] = rota(), k = r + (id || ''), novo = k !== ant; if (!novo && r === 'ajustes' && $('#v').contains(document.activeElement) && /INPUT|SELECT/.test(document.activeElement.tagName)) return;
-  let h; if (r === 'aviso') { const a = D && arr(D.avisos).find(a => a.id === id); h = a ? artigo(a, `<span class="nv n${+a.nivel}">${NIV[a.nivel] || ''}</span> <span style="color:#d5e0ee;font-size:15px">${quando(a.quando)}</span>`) : D ? V.avisos() : espera(); if (a) ver(a.id); }
+  let h; if (r === 'aviso') { const a = D && arr(D.avisos).find(a => a.id === id); h = a ? artigo(a, true) : D ? V.avisos() : espera(); if (a) ver(a.id); }
   else if (r === 'n') { const n = D && arr(D.edicao.blocos).flatMap(b => arr(b.noticias)).find(n => n.id === id); h = n ? artigo(n) : V.jornal(); } else h = V[r]();
-  $('#v').innerHTML = h; document.querySelectorAll('nav a').forEach(a => a.hash === '#' + ({ aviso: 'avisos', n: 'jornal' }[r] || r) ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')); if (novo) scrollTo(0, 0); ant = k;
+  $('#v').innerHTML = h; document.body.dataset.v = r; carrossel(); document.querySelectorAll('nav a').forEach(a => a.hash === '#' + ({ aviso: 'avisos', n: 'jornal' }[r] || r) ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')); if (novo) scrollTo(0, 0); ant = k;
 }
-addEventListener('hashchange', () => { fecharAlerta(); draw(); });
+addEventListener('hashchange', () => { fecharAlerta(); fecharTV(); draw(); });
 const ver = id => { vistos.add(id); LS.set('vistos', [...vistos].slice(-200)); };
 
 // Destaque em ecrã inteiro, com som, quando a app está aberta
 let ctx; const prepararSom = () => { try { ctx ??= new (window.AudioContext || window.webkitAudioContext)(); if (ctx.state === 'suspended') ctx.resume(); } catch { } };
 addEventListener('pointerdown', prepararSom);
 function som() { if (!ctx || ctx.state !== 'running') return; [[0, 880], [.18, 1175], [.36, 880], [.54, 1175]].forEach(([t, f]) => { const o = ctx.createOscillator(), g = ctx.createGain(), i = ctx.currentTime + t; o.frequency.value = f; g.gain.setValueAtTime(.0001, i); g.gain.exponentialRampToValueAtTime(.35, i + .02); g.gain.exponentialRampToValueAtTime(.0001, i + .17); o.connect(g).connect(ctx.destination); o.start(i); o.stop(i + .18); }); }
-function alerta(a) { $('#al').innerHTML = `<div><b>${NIV[a.nivel]}</b><h1 id="alt">${e(a.titulo)}</h1><p>${e(a.texto)}</p><div class="row"><a class="bt p" href="#aviso-${e(a.id)}">Ver notícia</a><button class="bt" data-a="fechar">Agora não</button></div></div>`; $('#al').hidden = false; $('#al a').focus(); ver(a.id); som(); navigator.vibrate?.([300, 120, 300]); }
+function alerta(a) { fecharTV(); $('#al').innerHTML = `${foto(a, 0, 1)}<div><em>Última hora</em><h1 id="alt">${e(a.titulo)}</h1><p>${e(a.texto)}</p><div class="row"><a class="bt p" href="#aviso-${e(a.id)}">Ver notícia</a><button class="bt" data-a="fechar">Agora não</button></div></div>`; $('#al').hidden = false; $('#al a').focus(); ver(a.id); som(); navigator.vibrate?.([300, 120, 300]); }
 function fecharAlerta() { $('#al').hidden = true; }
 
 async function carregar() {
   try { const r = await fetch('/api/noticias'); if (!r.ok) throw 0; const n = await r.json(); if (!n.edicao) throw 0; D = n; erro = !navigator.onLine; }
   catch { erro = true; }
   if (D) { const nv = arr(D.avisos).filter(a => !vistos.has(a.id)); if (!jaCarregou) { nv.forEach(a => vistos.add(a.id)); LS.set('vistos', [...vistos]); LS.set('usado', jaCarregou = true); } else { const [r, id] = rota(), a = nv.find(a => P.avisos && a.nivel >= P.avisos && Date.now() - a.quando < 2 * 36e5 && !(r === 'aviso' && id === a.id)); if (a && document.visibilityState === 'visible' && $('#al').hidden && r !== 'aviso') alerta(a); } }
-  draw();
+  const as = assinatura(); if (as !== assin || !D) { assin = as; draw(); }
 }
 const post = async (r, b) => { const x = await fetch('/api/' + r, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(b) }), j = await x.json().catch(() => ({})); if (!x.ok) throw new Error(j.erro || 'Não foi possível concluir. Tente outra vez.'); return j; };
 const b64 = s => Uint8Array.from(atob((s + '='.repeat((4 - s.length % 4) % 4)).replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
@@ -93,17 +113,43 @@ async function ativar() {
   ocupado = false; draw();
 }
 let espG; function guardar(p) { P = { ...P, ...p }; LS.set('prefs', P); clearTimeout(espG); espG = setTimeout(async () => { if (!sub) return toast('Guardado. Falta ativar os avisos.'); try { await post('subscrever', { sub, prefs: P }); toast('Guardado'); } catch (er) { toast(er.message); } }, 600); }
-let lendo = false; const falando = () => lendo;
-function ouvir() {
-  if (!('speechSynthesis' in window)) return toast('Este telemóvel não tem leitura em voz alta.'); speechSynthesis.cancel(); if (lendo) { lendo = false; return draw(); }
-  const vozes = speechSynthesis.getVoices(), voz = vozes.find(v => v.lang.replace('_', '-') === 'pt-PT') || vozes.find(v => v.lang.startsWith('pt')), ja = new Set, L = [D.edicao.resumo];
-  arr(D.edicao.blocos).forEach(b => { L.push(b.titulo + '.'); arr(b.noticias).forEach(n => { if (!ja.has(n.id)) { ja.add(n.id); L.push(n.titulo + '. ' + n.texto); } }); });
-  const fila = L.filter(Boolean); lendo = true; const eu = ouvir.n = (ouvir.n || 0) + 1;
-  const prox = () => { if (!lendo || ouvir.n !== eu) return; const t = fila.shift(); if (!t) { lendo = false; return draw(); } const u = new SpeechSynthesisUtterance(t); u.lang = voz?.lang || 'pt-PT'; if (voz) u.voice = voz; u.onend = prox; u.onerror = () => { if (ouvir.n === eu) { lendo = false; draw(); } }; speechSynthesis.speak(u); }; prox(); draw();
+const relogio = () => new Date().toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit' });
+setInterval(() => { const x = $('#rel'); if (x) x.textContent = relogio(); }, 5000);
+// Imagens que falham ou são pequenas demais saem, e fica o fundo desenhado
+document.addEventListener('error', ev => { if (ev.target.tagName === 'IMG') falhou(ev.target); }, true);
+document.addEventListener('load', ev => { const t = ev.target; if (t.tagName === 'IMG') t.naturalWidth < 200 || t.naturalWidth / t.naturalHeight < 1.15 ? falhou(t) : t.classList.add('ok'); }, true);
+const falhou = t => { // tenta a imagem da fonte seguinte; retratos e quadrados costumam ser logótipos ou capas
+  const c = t.closest('.ft'), r = c && !c.closest('.gal') ? JSON.parse(c.dataset.r || '[]') : [], s = r.shift(), l = t.nextElementSibling;
+  if (s && /^https:/.test(s[0])) { c.dataset.r = JSON.stringify(r); t.src = s[0]; if (l) l.textContent = 'Imagem: ' + s[1]; } else { l?.remove(); t.closest('.gal a')?.remove(); t.remove(); }
+};
+// Manchetes que passam sozinhas até alguém lhes tocar
+const calmo = matchMedia('(prefers-reduced-motion:reduce)'); let carT;
+function carrossel() {
+  clearInterval(carT); const c = $('#car'); if (!c) return; const n = c.children.length, at = () => Math.round(c.scrollLeft / c.clientWidth);
+  c.addEventListener('scroll', () => document.querySelectorAll('.pt button').forEach((b, i) => b.classList.toggle('on', i === at())), { passive: true });
+  for (const x of ['pointerdown', 'wheel', 'keydown', 'focusin']) c.addEventListener(x, () => clearInterval(carT), { passive: true });
+  if (!calmo.matches) carT = setInterval(() => { if (document.visibilityState === 'visible' && $('#tv').hidden) c.scrollTo({ left: ((at() + 1) % n) * c.clientWidth, behavior: 'smooth' }); }, 6500);
 }
+// Telejornal: ecrã inteiro com imagem, rodapé e voz
+const TV = { l: [], i: 0, pausa: false, voz: LS.get('voz', true), n: 0, t: 0, trava: null };
+function abrirTV() { TV.l = todas().slice(0, 20); if (!TV.l.length) return; TV.i = 0; TV.pausa = false; $('#tv').hidden = false; document.body.style.overflow = 'hidden'; navigator.wakeLock?.request('screen').then(w => $('#tv').hidden ? w.release() : TV.trava = w).catch(() => { }); passo(); $('#tv [data-a=tvpausa]').focus(); }
+function fecharTV() { if ($('#tv').hidden) return; TV.n++; clearTimeout(TV.t); window.speechSynthesis?.cancel(); $('#tv').hidden = true; $('#tv').innerHTML = ''; document.body.style.overflow = ''; TV.trava?.release().catch(() => { }); TV.trava = null; }
+function passo() {
+  const n = TV.l[TV.i], eu = ++TV.n; clearTimeout(TV.t); window.speechSynthesis?.cancel(); if (!n) return fecharTV();
+  $('#tv').innerHTML = `${foto(n, 0, 1)}<div class="prog">${TV.l.map((_, i) => `<i class="${i < TV.i ? 'f' : i === TV.i ? 'a' : ''}"></i>`).join('')}</div><div class="tvt"><div class="marca"><i>WN</i><div><b>World News 360</b><span>${TV.i + 1} de ${TV.l.length}</span></div></div><button data-a="tvfechar" aria-label="Fechar">✕</button></div>
+  <div class="gc"><em>${e(n.bloco)}</em><h2>${e(n.titulo)}</h2><p>${e(n.texto)}</p><span>${quem(n)}</span><div class="ctl"><button data-a="tvant" aria-label="Anterior">‹</button><button data-a="tvpausa">${TV.pausa ? 'Continuar' : 'Pausar'}</button><button data-a="tvseg" aria-label="Seguinte">›</button><button data-a="tvvoz" aria-pressed="${TV.voz}">${TV.voz ? 'Voz ligada' : 'Voz desligada'}</button><a href="#n-${e(n.id)}">Ler mais</a></div></div>`;
+  $('#tv').classList.toggle('parado', TV.pausa); if (TV.pausa) return; const segue = () => { if (TV.n === eu && !TV.pausa) { TV.i++; passo(); } }, tempo = 5000 + n.texto.length * 45;
+  if (!TV.voz || !('speechSynthesis' in window)) { TV.t = setTimeout(segue, tempo); return; }
+  const v = speechSynthesis.getVoices(), voz = v.find(x => x.lang.replace('_', '-') === 'pt-PT') || v.find(x => x.lang.startsWith('pt')), u = new SpeechSynthesisUtterance(n.titulo + '. ' + n.texto); TV.u = u;
+  u.lang = voz?.lang || 'pt-PT'; if (voz) u.voice = voz; let falou = false; u.onstart = () => falou = true; u.onend = () => setTimeout(segue, 700); u.onerror = () => { if (TV.n === eu) TV.t = setTimeout(segue, tempo); };
+  speechSynthesis.speak(u); TV.t = setTimeout(() => { if (!falou) segue(); }, tempo + 4000); // telemóvel sem voz: avança na mesma
+}
+document.addEventListener('keydown', ev => { if ($('#tv').hidden) return; if (ev.key === 'Escape') fecharTV(); if (ev.key === 'ArrowRight') { TV.i++; passo(); } if (ev.key === 'ArrowLeft') { TV.i = Math.max(0, TV.i - 1); passo(); } });
 document.addEventListener('click', async ev => {
   const b = ev.target.closest('[data-a]'); if (!b) return; const a = b.dataset.a;
-  if (a === 'ativar') ativar(); if (a === 'atualizar') { await carregar(); if (erro) toast('Sem ligação.'); } if (a === 'fechar') fecharAlerta(); if (a === 'ouvir') ouvir();
+  if (a === 'ativar') ativar(); if (a === 'atualizar') { await carregar(); if (erro) toast('Sem ligação.'); } if (a === 'fechar') fecharAlerta(); if (a === 'tv') abrirTV(); if (a === 'tvfechar') fecharTV(); if (a === 'tvpausa') { TV.pausa = !TV.pausa; passo(); $('#tv [data-a=tvpausa]')?.focus(); }
+  if (a === 'tvseg') { TV.i++; passo(); } if (a === 'tvant') { TV.i = Math.max(0, TV.i - 1); passo(); } if (a === 'tvvoz') { TV.voz = !TV.voz; LS.set('voz', TV.voz); passo(); }
+  if (a === 'ir') document.getElementById(b.dataset.i)?.scrollIntoView({ behavior: calmo.matches ? 'auto' : 'smooth' }); if (a === 'slide') { clearInterval(carT); const c = $('#car'); c.scrollTo({ left: b.dataset.i * c.clientWidth, behavior: 'smooth' }); }
   if (a === 'instalar') { instalar?.prompt(); instalar = null; draw(); }
   if (a === 'partilhar') navigator.share({ title: b.dataset.t, url: b.dataset.u }).catch(() => { });
   if (a === 'teste') { b.disabled = true; try { await post('teste', { sub }); toast('Enviado. Deve chegar em segundos.'); } catch (er) { toast(er.message); } b.disabled = false; }
@@ -111,7 +157,7 @@ document.addEventListener('click', async ev => {
 });
 document.addEventListener('change', ev => { const t = ev.target; if (!t.id || !(t.id in P)) return; if (t.type === 'time' && !t.value) return; if (t.id === 'fuso') { P.auto = t.value === 'auto'; if (P.auto) { seguirFuso(); return guardar({}); } } guardar({ [t.id]: t.type === 'checkbox' ? t.checked : t.id === 'avisos' ? +t.value : t.value.trim() }); });
 addEventListener('beforeinstallprompt', ev => { ev.preventDefault(); instalar = ev; draw(); });
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') carregar(); });
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') carregar(); else if (!$('#tv').hidden && !TV.pausa && !TV.voz) { TV.pausa = true; passo(); } });
 if (!DIARIA) setInterval(() => { if (document.visibilityState === 'visible') carregar(); }, (HORARIA ? 10 : 3) * 6e4);
 draw(); carregar();
 if ('serviceWorker' in navigator) {
