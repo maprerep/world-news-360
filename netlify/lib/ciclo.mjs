@@ -1,0 +1,46 @@
+import { FONTES, EDICAO_URL } from './fontes.mjs';
+import * as L from './logica.mjs';
+
+// Um ciclo: recolhe, agrupa, deteta o que é relevante e envia avisos. Tudo é injetável para testes.
+export async function ciclo({ s, enviar, site, buscar = fetch, agora = Date.now() }) {
+  const ler = async (k, d) => (await s.get(k, { type: 'json' })) ?? d;
+  const est = await ler('estado', { itens: [], avisos: [], fontes: {}, edicao: null });
+  const estado = {};
+  const [novos, edicao] = await Promise.all([
+    Promise.all(FONTES.map(async f => {
+      try {
+        const r = await buscar(f.url, { signal: AbortSignal.timeout(9000), headers: { 'user-agent': 'WorldNews360/1.0 (leitor RSS pessoal)', accept: 'application/rss+xml, application/xml, text/xml' } });
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        const l = L.lerFeed(await r.text(), f, agora); estado[f.nome] = { ok: true, quando: agora, n: l.length }; return l;
+      } catch (e) { estado[f.nome] = { ok: false, quando: est.fontes[f.nome]?.ok ? est.fontes[f.nome].quando : est.fontes[f.nome]?.quando ?? null, erro: String(e.message || e).slice(0, 80) }; return []; }
+    })).then(x => x.flat()),
+    buscar(EDICAO_URL + '?t=' + Math.floor(agora / 6e5), { signal: AbortSignal.timeout(9000) }).then(r => r.ok ? r.json() : null).then(e => L.edicaoValida(e) ? e : null).catch(() => null),
+  ]);
+  const m = new Map(est.itens.map(i => [i.id, i])); for (const i of novos) m.set(i.id, i);
+  const itens = [...m.values()].filter(i => agora - i.quando < 36 * 36e5).sort((a, b) => b.quando - a.quando).slice(0, 700);
+  const grupos = L.agrupar(itens), primeira = !est.itens.length;
+  const na = L.novosAvisos(grupos, est.avisos, agora);
+  const sub = new Set(na.map(a => a.substitui).filter(Boolean));
+  const avisos = [...na, ...est.avisos.filter(a => !sub.has(a.id))].filter(a => agora - a.quando < 7 * 864e5).slice(0, 80);
+  await s.setJSON('estado', { itens, avisos, fontes: estado, edicao: edicao || est.edicao, atualizado: agora });
+
+  const { blobs } = await s.list({ prefix: 'sub/' }); let enviados = 0, falhas = 0;
+  await Promise.all(blobs.map(async ({ key }) => {
+    const x = await ler(key); if (!x) return; const p = L.preferencias(x.prefs), ek = 'env/' + key.slice(4), e = await ler(ek, {});
+    if (primeira) e.vistos = avisos.map(a => a.id); // no arranque, não despeja o que já é antigo
+    const mandar = async (corpo, urgente) => {
+      try { await enviar(x.sub, corpo, urgente); enviados++; return true; }
+      catch (er) { falhas++; if (er.statusCode === 404 || er.statusCode === 410) { await s.delete(key); await s.delete(ek); return null; } return false; }
+    };
+    const d = L.horaDaManha(p, e, agora);
+    if (d) { const r = await mandar(L.mensagem(site, { titulo: 'Bom dia' + (p.nome ? ', ' + p.nome : '') + '!', texto: L.FRASE, caminho: '#jornal', tag: 'manha' }), false); if (r === null) return; if (r) e.manha = d; }
+    const a = L.avisoPara(p, e, avisos, agora);
+    if (a) { const r = await mandar(L.mensagem(site, { titulo: (a.aviso.nivel === 3 ? 'URGENTE: ' : '') + a.aviso.titulo, texto: (a.aviso.texto || 'Toque para ver a notícia.').slice(0, 180), caminho: '#aviso-' + a.aviso.id, tag: a.aviso.id, urgente: true }), true); if (r === null) return; if (r) Object.assign(e, { dia: a.dia, n: a.n, ultimo: agora, vistos: [a.aviso.id, a.aviso.substitui, ...(e.vistos || [])].filter(Boolean).slice(0, 120) }); }
+    await s.setJSON(ek, e);
+  }));
+  return { itens: itens.length, avisos: na.length, enviados, falhas, fontes: estado };
+}
+export function publico(est, agora = Date.now()) {
+  const g = L.agrupar(est.itens), fresca = est.edicao && agora - Date.parse(est.edicao.gerada) < 26 * 36e5;
+  return { atualizado: est.atualizado, fontes: est.fontes, avisos: est.avisos.slice(0, 40), edicao: fresca ? est.edicao : L.edicaoAutomatica(g, agora), ultimas: est.itens.slice(0, 120).map(({ zona, ...i }) => i) };
+}

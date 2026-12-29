@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="pt-PT"><head><meta charset="utf-8"><title>World News 360</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="description" content="Jornal da manhã e avisos de notícias importantes."><meta name="theme-color" content="#0c2340"><meta name="robots" content="noindex">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="World News"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="/manifest.webmanifest"><link rel="apple-touch-icon" href="/apple-touch-icon.png"><link rel="icon" href="/icone-192.png">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Libre+Franklin:wght@400;600;700&family=Newsreader:opsz,wght@6..72,600&display=swap">
+<style>
+:root{color-scheme:light dark;--navy:#0c2340;--bg:light-dark(#fff,#0a1627);--ink:light-dark(#12233a,#e8eef6);--mut:light-dark(#526177,#a5b5ca);--line:light-dark(#d9dfe7,#24364f);--soft:light-dark(#f1f3f6,#132540);--link:light-dark(#174a8b,#8fbcf5);--red:#c8102e}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:18px/1.55 "Libre Franklin",system-ui,sans-serif;overflow-x:clip;padding-bottom:calc(84px + env(safe-area-inset-bottom))}
+h1,h2,h3{font-family:Newsreader,Georgia,serif;font-weight:600;line-height:1.16;margin:0;text-wrap:balance}h1{font-size:36px}h2{font-size:28px;margin:0 0 6px}p{margin:0 0 12px}a{color:var(--link)}button,input,select{font:inherit;color:inherit}button{cursor:pointer}:focus-visible{outline:3px solid #4f9bff;outline-offset:2px}
+.w{max-width:760px;margin:auto;padding:0 18px}.mut{color:var(--mut);font-size:15px}
+.top{background:var(--navy);color:#fff;padding:calc(18px + env(safe-area-inset-top)) 0 22px}.top p{color:#d5e0ee;margin:8px 0 0}
+.sec{padding:28px 0 6px}.li{list-style:none;margin:0;padding:0}.li li{border-bottom:1px solid var(--line)}.li a{display:block;padding:15px 0;color:inherit;text-decoration:none}.li b{display:block;font:600 21px/1.24 Newsreader,Georgia,serif;margin-bottom:5px}
+.bt{min-height:50px;padding:12px 20px;border:1px solid var(--mut);border-radius:10px;background:transparent;font-weight:700;text-decoration:none;color:var(--ink);display:inline-flex;align-items:center;justify-content:center;text-align:center}.bt.p{background:var(--navy);border-color:#5d7ba3;color:#fff}.bt.r{background:var(--red);border-color:var(--red);color:#fff}.row{display:flex;flex-wrap:wrap;gap:10px;margin:14px 0}.cx{background:var(--soft);border-radius:12px;padding:18px;margin:20px 0}.cx ol{padding-left:22px;margin:8px 0}.cx li{margin:7px 0}
+nav{position:fixed;inset:auto 0 0;z-index:5;background:var(--navy);display:grid;grid-template-columns:repeat(4,1fr);gap:4px;padding:7px 8px calc(7px + env(safe-area-inset-bottom))}nav a{color:#d5e0ee;text-align:center;text-decoration:none;font-weight:700;font-size:15px;padding:14px 2px;border-radius:9px}nav a[aria-current]{background:#fff;color:var(--navy)}
+.nv{display:inline-block;font-weight:700;font-size:14px;border-radius:6px;padding:3px 10px;background:var(--soft);border:1px solid var(--line)}.nv.n3{background:var(--red);border-color:var(--red);color:#fff}.nv.n2{background:var(--navy);border-color:#5d7ba3;color:#fff}
+label{display:block;font-weight:700;margin:16px 0}label .in{display:block;margin-top:6px;font-weight:400}.in{width:100%;min-height:50px;padding:10px 12px;border:1px solid var(--mut);border-radius:10px;background:var(--bg)}.dois{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+#al{position:fixed;inset:0;z-index:20;background:var(--red);color:#fff;padding:calc(40px + env(safe-area-inset-top)) 22px calc(30px + env(safe-area-inset-bottom));display:flex;flex-direction:column;justify-content:center;overflow:auto}#al>div{max-width:620px;margin:auto;width:100%}#al h1{margin:12px 0 16px}#al .bt{border-color:#fff;color:#fff}#al .bt.p{background:#fff;color:var(--red)}
+#toast{position:fixed;left:18px;right:18px;bottom:calc(96px + env(safe-area-inset-bottom));z-index:21;background:var(--navy);color:#fff;border:1px solid #5d7ba3;border-radius:10px;padding:14px 18px;max-width:560px;margin:auto}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style></head><body>
+<main id="v"><div class="top"><div class="w"><h1>World News 360</h1><p>A abrir as notícias…</p></div></div></main>
+<nav aria-label="Secções"><a href="#jornal">Jornal</a><a href="#ultimas">Últimas</a><a href="#avisos">Avisos</a><a href="#ajustes">Ajustes</a></nav>
+<div id="al" role="alertdialog" aria-labelledby="alt" hidden></div><div id="toast" role="status" hidden></div>
+<script src="/app.js"></script></body></html>
