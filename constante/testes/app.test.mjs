@@ -42,3 +42,16 @@ test('ciclo completo: manhã, aviso, sem repetição, fonte em baixo, telemóvel
   A.equal((await post('teste', { sub: a })).status, 200); A.equal((await post('teste', { sub: a })).status, 429); A.equal((await post('cancelar', { sub: a })).status, 200); A.equal((await post('teste', { sub: a })).status, 404);
 });
 test('o envio cifrado é aceite pela biblioteca', () => { const k = webpush.generateVAPIDKeys(); const d = webpush.generateRequestDetails(sub('x'), L.mensagem('https://w.app', { titulo: 'a', texto: 'b', caminho: '#', tag: 't' }), { vapidDetails: { subject: 'https://w.app', ...k }, TTL: 60, urgency: 'high' }); A.equal(d.headers.Urgency, 'high'); A.ok(d.body.length > 50); });
+
+import { cicloDiario } from '../netlify/lib/ciclo.mjs';
+test('versão diária: uma recolha por manhã, sem avisos de notícias', async () => {
+  const s = mem(), env = []; let pedidos = 0; const n = net({ 'RTP Notícias': [['Sismo de magnitude 7,4 abala o Chile', 5]], 'Público': [['Chile atingido por sismo de magnitude 7,4', 8]], 'Observador': [['Sismo de magnitude 7,4 no Chile gera alerta', 9]] });
+  let cair = false; const buscar = async u => { pedidos++; if (cair) throw new Error('rede'); return n(u); };
+  const o = { s, enviar: async (x, c) => env.push([x.endpoint.slice(-3), JSON.parse(c).notification.tag]), site: 'https://w.app', buscar };
+  await s.setJSON('sub/a', { sub: sub('viv'), prefs: S(0, 0, { fuso: 'Europe/Lisbon' }) }); await s.setJSON('sub/b', { sub: sub('mar'), prefs: S(0, 0, { fuso: 'America/Recife' }) });
+  const D0 = Date.parse('2026-12-30T00:00:00Z'); cair = true; const f = await cicloDiario({ ...o, agora: D0 + 7 * 36e5 }); A.ok(f.erro); A.equal(env.length, 0); cair = false; pedidos = 0;
+  for (let m = 450; m < 24 * 60; m += 30) await cicloDiario({ ...o, agora: D0 + m * 6e4 });
+  A.deepEqual(env, [['viv', 'manha'], ['mar', 'manha']]); A.equal(pedidos, FONTES.length + 1);
+  for (let m = 0; m < 24 * 60; m += 30) await cicloDiario({ ...o, agora: D0 + 864e5 + m * 6e4 });
+  A.equal(env.length, 4); A.equal(pedidos, 2 * (FONTES.length + 1));
+});

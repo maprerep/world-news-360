@@ -1,5 +1,6 @@
 import { loja, chaves, enviador, site } from '../lib/dados.mjs';
-import { ciclo, publico } from '../lib/ciclo.mjs';
+import { recolher as recolherTudo, publico, velha } from '../lib/ciclo.mjs';
+import { MODO } from '../lib/modo.mjs';
 import { chave, subscricaoValida, preferencias, mensagem } from '../lib/logica.mjs';
 const J = (d, st = 200, c = 'no-store', cdn) => new Response(JSON.stringify(d), { status: st, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': c, ...(cdn ? { 'netlify-cdn-cache-control': cdn } : {}) } });
 const MAX = 20; // telemóveis da família
@@ -8,7 +9,8 @@ export async function tratar(req, { s, enviar, k, base, recolher }) {
   if (req.method === 'GET' && r === 'chave') return J({ chave: k.publicKey }, 200, 'public, max-age=3600');
   if (req.method === 'GET' && r === 'noticias') {
     let e = await s.get('estado', { type: 'json' });
-    if (!e) { await recolher(); e = await s.get('estado', { type: 'json' }); }
+    // Rede de segurança: se ainda não há notícias do dia, recolhe ao abrir (no máximo de 10 em 10 minutos).
+    if (!e || (velha(e, Date.now(), MODO === 'diaria' ? 20 : 2) && Date.now() - (e.tentativa || 0) > 6e5)) { await recolher(); e = await s.get('estado', { type: 'json' }); }
     return e ? J(publico(e), 200, 'no-cache', 'public, max-age=30') : J({ erro: 'Ainda sem notícias.' }, 503);
   }
   if (req.method !== 'POST') return J({ erro: 'Não encontrado.' }, 404);
@@ -27,13 +29,13 @@ export async function tratar(req, { s, enviar, k, base, recolher }) {
   if (r === 'teste') {
     const tk = 'teste/' + id, u = await s.get(tk, { type: 'json' }); if (u && Date.now() - u.t < 15000) return J({ erro: 'Espere uns segundos antes de repetir.' }, 429);
     await s.setJSON(tk, { t: Date.now() });
-    try { await enviar(x.sub, mensagem(base, { titulo: 'Aviso de teste', texto: 'Está a funcionar. As notícias relevantes chegam assim.', caminho: '#avisos', tag: 'teste-' + Date.now(), urgente: true }), true); return J({ ok: true }); }
+    try { await enviar(x.sub, mensagem(base, { titulo: 'Aviso de teste', texto: MODO === 'diaria' ? 'Está a funcionar. O jornal da manhã chega assim.' : 'Está a funcionar. As notícias relevantes chegam assim.', caminho: MODO === 'diaria' ? '#jornal' : '#avisos', tag: 'teste-' + Date.now(), urgente: true }), true); return J({ ok: true }); }
     catch (e) { return J({ erro: 'O serviço de avisos recusou o envio (' + (e.statusCode || 'sem ligação') + ').' }, 502); }
   }
   return J({ erro: 'Não encontrado.' }, 404);
 }
 export default async req => {
-  try { const s = loja(), k = await chaves(s), enviar = enviador(k), base = site(); return await tratar(req, { s, enviar, k, base, recolher: () => ciclo({ s, enviar, site: base }) }); }
+  try { const s = loja(), k = await chaves(s), enviar = enviador(k), base = site(); return await tratar(req, { s, enviar, k, base, recolher: () => recolherTudo({ s }) }); }
   catch (e) { console.error(e); return J({ erro: 'Erro interno. Tente daqui a pouco.' }, 500); }
 };
 export const config = { path: '/api/*' };

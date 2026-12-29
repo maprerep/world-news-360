@@ -1,10 +1,13 @@
 import { FONTES, EDICAO_URL } from './fontes.mjs';
 import * as L from './logica.mjs';
+import { MODO } from './modo.mjs';
 
-// Um ciclo: recolhe, agrupa, deteta o que é relevante e envia avisos. Tudo é injetável para testes.
-export async function ciclo({ s, enviar, site, buscar = fetch, agora = Date.now() }) {
-  const ler = async (k, d) => (await s.get(k, { type: 'json' })) ?? d;
-  const est = await ler('estado', { itens: [], avisos: [], fontes: {}, edicao: null });
+const leitor = s => async (k, d) => (await s.get(k, { type: 'json' })) ?? d;
+const VAZIO = { itens: [], avisos: [], fontes: {}, edicao: null };
+
+// Recolhe as fontes, agrupa e deteta o que é relevante. Tudo é injetável para testes.
+export async function recolher({ s, buscar = fetch, agora = Date.now() }) {
+  const est = await leitor(s)('estado', VAZIO);
   const estado = {};
   const [novos, edicao] = await Promise.all([
     Promise.all(FONTES.map(async f => {
@@ -22,7 +25,31 @@ export async function ciclo({ s, enviar, site, buscar = fetch, agora = Date.now(
   const na = L.novosAvisos(grupos, est.avisos, agora);
   const sub = new Set(na.map(a => a.substitui).filter(Boolean));
   const avisos = [...na, ...est.avisos.filter(a => !sub.has(a.id))].filter(a => agora - a.quando < 7 * 864e5).slice(0, 80);
-  await s.setJSON('estado', { itens, avisos, fontes: estado, edicao: edicao || est.edicao, atualizado: agora });
+  // Se nenhuma fonte respondeu, a hora da última atualização não muda.
+  const ok = Object.values(estado).some(f => f.ok), novo = { itens, avisos, fontes: estado, edicao: edicao || est.edicao, atualizado: ok ? agora : est.atualizado || 0, tentativa: agora };
+  await s.setJSON('estado', novo);
+  return { est: novo, primeira, novos: na.length, ok };
+}
+
+// Versão constante: recolhe sempre, envia o "Bom dia!" e os avisos.
+export async function ciclo(o) {
+  const { s, agora = Date.now() } = o, r = await recolher({ ...o, agora });
+  return { ...await avisar({ ...o, agora, avisos: r.est.avisos, primeira: r.primeira }), itens: r.est.itens.length, avisos: r.novos, fontes: r.est.fontes };
+}
+
+// Versão diária: sai logo se não for a hora de ninguém. Recolhe no máximo uma vez por manhã.
+export const velha = (est, agora, horas) => !est?.atualizado || agora - est.atualizado > horas * 36e5;
+export async function cicloDiario(o) {
+  const { s, agora = Date.now() } = o, ler = leitor(s), { blobs } = await s.list({ prefix: 'sub/' });
+  const x = await Promise.all(blobs.map(async ({ key }) => { const u = await ler(key); return !!u && !!L.horaDaManha(L.preferencias(u.prefs), await ler('env/' + key.slice(4), {}), agora); }));
+  if (!x.some(Boolean)) return { recolheu: false, enviados: 0 };
+  let est = await ler('estado', null), recolheu = false;
+  if (velha(est, agora, 12)) { const r = await recolher({ ...o, agora }); est = r.est; recolheu = true; if (!r.ok) return { recolheu, enviados: 0, erro: 'nenhuma fonte respondeu' }; }
+  return { recolheu, ...await avisar({ ...o, agora, avisos: [] }) };
+}
+
+async function avisar({ s, enviar, site, agora, avisos, primeira }) {
+  const ler = leitor(s);
 
   const { blobs } = await s.list({ prefix: 'sub/' }); let enviados = 0, falhas = 0;
   await Promise.all(blobs.map(async ({ key }) => {
@@ -38,9 +65,10 @@ export async function ciclo({ s, enviar, site, buscar = fetch, agora = Date.now(
     if (a) { const r = await mandar(L.mensagem(site, { titulo: (a.aviso.nivel === 3 ? 'URGENTE: ' : '') + a.aviso.titulo, texto: (a.aviso.texto || 'Toque para ver a notícia.').slice(0, 180), caminho: '#aviso-' + a.aviso.id, tag: a.aviso.id, urgente: true }), true); if (r === null) return; if (r) Object.assign(e, { dia: a.dia, n: a.n, ultimo: agora, vistos: [a.aviso.id, a.aviso.substitui, ...(e.vistos || [])].filter(Boolean).slice(0, 120) }); }
     await s.setJSON(ek, e);
   }));
-  return { itens: itens.length, avisos: na.length, enviados, falhas, fontes: estado };
+  return { enviados, falhas };
 }
 export function publico(est, agora = Date.now()) {
-  const g = L.agrupar(est.itens), fresca = est.edicao && agora - Date.parse(est.edicao.gerada) < 26 * 36e5;
-  return { atualizado: est.atualizado, fontes: est.fontes, avisos: est.avisos.slice(0, 40), edicao: fresca ? est.edicao : L.edicaoAutomatica(g, agora), ultimas: est.itens.slice(0, 120).map(({ zona, ...i }) => i) };
+  if (MODO === 'diaria') agora = est.atualizado || agora; // a edição fica fixa até à manhã seguinte
+  const g = L.agrupar(est.itens), fresca = est.edicao && agora - Date.parse(est.edicao.gerada) < 20 * 36e5;
+  return { atualizado: est.atualizado, fontes: est.fontes, avisos: MODO === 'diaria' ? [] : est.avisos.slice(0, 40), edicao: fresca ? est.edicao : L.edicaoAutomatica(g, agora), ultimas: est.itens.slice(0, 120).map(({ zona, ...i }) => i) };
 }

@@ -1,13 +1,14 @@
-# World News 360: app da família
+# World News 360
 
-App instalável (Android e iPhone) com jornal da manhã, últimas notícias e avisos com som.
+Duas versões da mesma app, cada uma na sua pasta. Na Netlify, a escolha faz-se em "Base directory".
 
-- `public/`: a app. `sw.js` recebe os avisos.
-- `netlify/functions/vigia.mjs`: corre a cada 15 minutos. Lê os RSS, deteta o que é relevante e envia avisos.
-- `netlify/functions/api.mjs`: notícias, subscrição, teste e cancelamento.
-- `netlify/lib/fontes.mjs`: lista de fontes. Uma linha por fonte.
+| Pasta | Recolha de notícias | Avisos |
+|---|---|---|
+| `constante` | A cada 15 minutos | "Bom dia!" e notícias importantes |
+| `diaria` | Uma vez por dia, de manhã | Só o "Bom dia!" |
+
+- `diaria/` é gerada a partir de `constante/`: altere só `constante/` e corra `node montar.mjs`.
+- Fontes: `netlify/lib/fontes.mjs`. Avisos e recolha: `netlify/functions/vigia.mjs`.
 - Ramo `edicoes`: ficheiro `edicao.json`, escrito pela tarefa diária do Claude. Não gera publicação na Netlify.
-
-Não há chaves para configurar: as dos avisos são criadas e guardadas no Netlify Blobs no primeiro arranque.
-
-Testes: `npm install` e `npm test`.
+- Não há chaves para configurar: as dos avisos são criadas e guardadas no Netlify Blobs no primeiro arranque.
+- Testes: dentro de cada pasta, `npm install` e `npm test`.
