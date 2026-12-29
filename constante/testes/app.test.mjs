@@ -73,3 +73,10 @@ test('fotografias: do feed, da página e sem genéricas', async () => {
   A.ok(!I.eArtigo('https://www.aljazeera.com/asia/')); A.ok(!I.eArtigo('https://127.0.0.1/um-artigo-com-nome-comprido-aqui')); A.ok(I.eArtigo('https://b.pt/2026/um-artigo-com-nome-comprido-aqui'));
   const c = {}; const n = await I.procurar(['https://b.pt/um-artigo-com-nome-comprido-aqui'], c, { buscar: async () => ({ ok: true, text: async () => '<meta property="og:image" content="https://b.pt/f.jpg">' }) }); A.equal(n, 0); A.deepEqual(Object.values(c), ['https://b.pt/f.jpg']);
 });
+
+test('a imagem de um artigo partilhado vai só para a notícia certa', () => {
+  const f = (url, veiculo = 'X') => ({ veiculo, url, angulo: '' }), u1 = 'https://c.br/desemprego-brasil-pnad-ibge-dezembro', u2 = 'https://d.com/girl-killed-and-other-mideast-news-today', u3 = 'https://e.com/girl-killed-and-other-mideast-news-today';
+  const n = (id, titulo, ...fontes) => ({ id, titulo, fontes });
+  const est = { atualizado: T0, itens: [], avisos: [], fontes: {}, imgs: { [u1]: 'https://i/1.jpg', [u2]: 'https://i/2.jpg', [u3]: 'https://i/3.jpg' }, edicao: { data: '2026-12-29', gerada: new Date(T0).toISOString(), blocos: [{ titulo: 'B', noticias: [n('a', 'Desemprego no Brasil cai para 5%', f(u1)), n('b', 'Lula condena ataque', f(u1)), n('c', 'Ataque no Iémen', f(u2)), n('d', 'Menina morta em Gaza', f(u3))] }] } };
+  A.deepEqual(publico(est, T0).edicao.blocos[0].noticias.map(x => x.imagens.length), [1, 0, 0, 0]);
+});

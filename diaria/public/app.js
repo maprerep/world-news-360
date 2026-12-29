@@ -26,7 +26,7 @@ function toast(t) { const x = $('#toast'); x.textContent = t; x.hidden = false; 
 const topo = (h, p) => `<div class="top"><div class="w"><h1>${h}</h1>${p ? `<p>${p}</p>` : ''}</div></div>`;
 // Fotografia da fonte por cima de um fundo desenhado: se a imagem falhar, fica o fundo.
 const MUNDI = '<svg viewBox="0 0 200 120" aria-hidden="true"><g fill="none" stroke="currentColor"><circle cx="150" cy="60" r="62"/><ellipse cx="150" cy="60" rx="26" ry="62"/><path d="M88 60h124M96 30h108M96 90h108"/></g></svg>';
-const foto = (n, i = 0, cred) => { const m = arr(n.imagens)[i]; return `<div class="ft">${MUNDI}<span>${e(n.tema || 'Mundo')}</span>${m ? `<img src="${url(m.src)}" alt="" referrerpolicy="no-referrer" loading="${cred ? 'eager' : 'lazy'}" decoding="async">${cred ? `<small>Imagem: ${e(m.fonte)}</small>` : ''}` : ''}</div>`; };
+const foto = (n, i = 0, cred) => { const m = arr(n.imagens)[i]; return `<div class="ft" data-r="${e(JSON.stringify(arr(n.imagens).slice(i + 1).map(x => [x.src, x.fonte])))}">${MUNDI}<span>${e(n.tema || 'Mundo')}</span>${m ? `<img src="${url(m.src)}" alt="" referrerpolicy="no-referrer" loading="${cred ? 'eager' : 'lazy'}" decoding="async">${cred ? `<small>Imagem: ${e(m.fonte)}</small>` : ''}` : ''}</div>`; };
 const link = n => `#${n.nivel ? 'aviso' : 'n'}-${e(n.id)}`;
 const quem = n => { const f = arr(n.fontes).map(f => f.veiculo || f.fonte); return e(f.slice(0, 2).join(', ')) + (f.length > 2 ? ` e mais ${f.length - 2}` : ''); };
 const linha = n => `<li><a href="${link(n)}">${foto(n)}<div>${n.nivel ? `<span class="nv n${+n.nivel}">${NIV[n.nivel]}</span>` : ''}<b>${e(n.titulo)}</b><span class="mut">${quem(n)}${n.nivel ? `, ${quando(n.quando)}` : ''}</span></div></a></li>`;
@@ -117,8 +117,11 @@ const relogio = () => new Date().toLocaleTimeString('pt-PT', { hour: '2-digit', 
 setInterval(() => { const x = $('#rel'); if (x) x.textContent = relogio(); }, 5000);
 // Imagens que falham ou são pequenas demais saem, e fica o fundo desenhado
 document.addEventListener('error', ev => { if (ev.target.tagName === 'IMG') falhou(ev.target); }, true);
-document.addEventListener('load', ev => { const t = ev.target; if (t.tagName === 'IMG') t.naturalWidth < 200 ? falhou(t) : t.classList.add('ok'); }, true);
-const falhou = t => { t.nextElementSibling?.remove(); t.remove(); };
+document.addEventListener('load', ev => { const t = ev.target; if (t.tagName === 'IMG') t.naturalWidth < 200 || t.naturalWidth / t.naturalHeight < 1.15 ? falhou(t) : t.classList.add('ok'); }, true);
+const falhou = t => { // tenta a imagem da fonte seguinte; retratos e quadrados costumam ser logótipos ou capas
+  const c = t.closest('.ft'), r = c && !c.closest('.gal') ? JSON.parse(c.dataset.r || '[]') : [], s = r.shift(), l = t.nextElementSibling;
+  if (s && /^https:/.test(s[0])) { c.dataset.r = JSON.stringify(r); t.src = s[0]; if (l) l.textContent = 'Imagem: ' + s[1]; } else { l?.remove(); t.closest('.gal a')?.remove(); t.remove(); }
+};
 // Manchetes que passam sozinhas até alguém lhes tocar
 const calmo = matchMedia('(prefers-reduced-motion:reduce)'); let carT;
 function carrossel() {

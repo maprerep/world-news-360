@@ -81,7 +81,7 @@ async function avisar({ s, enviar, site, agora, avisos, primeira }) {
 export function publico(est, agora = Date.now()) {
   if (MODO === 'diaria') agora = est.atualizado || agora; // a edição fica fixa até à manhã seguinte
   const g = L.agrupar(est.itens), fresca = est.edicao && agora - Date.parse(est.edicao.gerada) < 20 * 36e5;
-  const img = fotografias(est), ed = fresca ? est.edicao : L.edicaoAutomatica(g, agora);
+  const ed = fresca ? est.edicao : L.edicaoAutomatica(g, agora), img = fotografias(est, ed);
   return {
     atualizado: est.atualizado, fontes: est.fontes,
     avisos: MODO === 'diaria' ? [] : est.avisos.slice(0, 40).map(a => ({ ...a, imagens: img(a.fontes.map(f => ({ veiculo: f.fonte, url: f.link, img: f.img })), a.titulo) })),
@@ -90,13 +90,21 @@ export function publico(est, agora = Date.now()) {
   };
 }
 // Junta as fotografias de cada fonte. Uma imagem repetida em artigos diferentes do mesmo meio é genérica e fica de fora.
-function fotografias(est) {
+// Um artigo citado em várias notícias só dá a imagem à notícia de que fala o seu endereço; sem certeza, a nenhuma.
+const slug = u => { try { return new URL(u).pathname.split('/').filter(Boolean).sort((a, b) => b.length - a.length)[0] || u; } catch { return u; } };
+function donos(ed) {
+  const m = new Map; for (const n of ed.blocos.flatMap(b => b.noticias)) for (const f of n.fontes) { const k = slug(f.url); m.set(k, (m.get(k) || new Set).add(n.titulo)); }
+  const d = new Map; for (const [k, ts] of m) if (ts.size > 1) { const p = L.palavras(k.replace(/-/g, ' ')), o = [...ts].map(t => ({ t, n: L.comuns(p, L.palavras(t)) })).sort((a, b) => b.n - a.n); d.set(k, o[0].n >= 2 && o[0].n > o[1].n ? o[0].t : null); }
+  return d;
+}
+function fotografias(est, ed) {
+  const dono = donos(ed);
   const imgs = est.imgs || {}, conta = new Map; for (const [u, s] of Object.entries(imgs)) if (s) conta.set(s, (conta.get(s) || new Set).add(u));
   for (const i of est.itens) if (i.img) conta.set(i.img, (conta.get(i.img) || new Set).add(i.link));
   const boa = s => s && (conta.get(s)?.size || 0) <= 1 ? s : null, base = est.itens.filter(i => i.img && boa(i.img)).map(i => ({ i, p: L.palavras(i.titulo) }));
   return (fontes, titulo) => {
     const r = [], ja = new Set, por = (src, fonte, link) => { if (src && !ja.has(src)) { ja.add(src); r.push({ src, fonte, link }); } };
-    for (const f of fontes) por(boa(f.img || imgs[f.url]), f.veiculo, f.url);
+    for (const f of fontes) if (!dono.has(slug(f.url)) || dono.get(slug(f.url)) === titulo) por(boa(f.img || imgs[f.url]), f.veiculo, f.url);
     if (!r.length) { const p = L.palavras(titulo); const m = base.map(b => ({ b, n: L.comuns(p, b.p) })).filter(x => x.n >= 3).sort((a, b) => b.n - a.n)[0]; if (m) por(m.b.i.img, m.b.i.fonte, m.b.i.link); }
     return r.slice(0, 5);
   };

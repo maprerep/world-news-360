@@ -15,7 +15,7 @@ export function imagemDoFeed(x) {
   return null;
 }
 // Só páginas de artigo: capas e secções dão sempre uma imagem genérica.
-export const eArtigo = u => { try { const x = new URL(u); return x.protocol === 'https:' && !/^(localhost|[\d.]+|\[.*)$/.test(x.hostname) && x.pathname.split('/').filter(Boolean).some(p => p.length > 22) && !/\.pdf$/i.test(x.pathname); } catch { return false; } };
+export const eArtigo = u => { try { const x = new URL(u); return x.protocol === 'https:' && !/(^|\.)(substack\.com|aiaffairs\.com|arrow-ai\.us)$/.test(x.hostname) && !/^(localhost|[\d.]+|\[.*)$/.test(x.hostname) && x.pathname.split('/').filter(Boolean).some(p => p.length > 22) && !/\.pdf$/i.test(x.pathname); } catch { return false; } };
 export function imagemDaPagina(html, base) {
   for (const t of html.match(/<meta\b[^>]+>/gi) || []) if (/(property|name)=["']?(og:image(:secure_url|:url)?|twitter:image(:src)?)["'\s>]/i.test(t)) { const r = urlImagem((/content=["']([^"']+)/i.exec(t) || [])[1] || '', base); if (r) return r; }
   return null;
