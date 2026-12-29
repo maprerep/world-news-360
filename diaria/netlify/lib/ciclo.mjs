@@ -36,7 +36,7 @@ export async function recolher({ s, buscar = fetch, agora = Date.now(), limiteIm
 // Links cuja fotografia interessa: edição, avisos e notícias dadas por várias fontes.
 async function imagens(est, o) {
   const g = L.agrupar(est.itens), com = new Set(est.itens.filter(i => i.img).map(i => i.link));
-  const u = [...(est.edicao?.blocos || []).flatMap(b => b.noticias).flatMap(n => n.fontes.map(f => f.url)), ...est.avisos.slice(0, 20).flatMap(a => a.fontes.map(f => f.link)), ...g.filter(x => x.fontes > 1).flatMap(x => x.itens.map(i => i.link)), ...est.itens.slice(0, 40).map(i => i.link)].filter(x => x && !com.has(x));
+  const u = [...(est.edicao?.blocos || []).flatMap(b => b.noticias).flatMap(n => n.fontes.map(f => f.url)), ...est.avisos.slice(0, 20).flatMap(a => a.fontes.map(f => f.link)), ...g.filter(x => x.fontes > 1).flatMap(x => x.itens.map(i => i.link)), ...est.itens.slice(0, 120).map(i => i.link)].filter(x => x && !com.has(x));
   const usados = new Set(u); for (const k of Object.keys(est.imgs)) if (!usados.has(k)) delete est.imgs[k];
   est.faltam = await procurar(u, est.imgs, o); return est;
 }
